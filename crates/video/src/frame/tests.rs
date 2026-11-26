@@ -77,6 +77,12 @@ fn h264_picture(y_len: usize) -> crate::h264::decode::Picture {
         y: vec![16; y_len],
         u: vec![128; 2],
         v: vec![128; 2],
+        y16: Vec::new(),
+        u16: Vec::new(),
+        v16: Vec::new(),
+        bit_depth: 8,
+        bit_depth_chroma: 8,
+        chroma422: false,
         y_stride: 4,
         uv_stride: 2,
         pts: 7,
@@ -98,6 +104,19 @@ fn h264_picture_converts() {
     let mut p = h264_picture(8);
     p.sar = (4, 3);
     assert_eq!(VideoFrame::try_from(p).unwrap().sar, Some((4, 3)));
+}
+
+/// A High 10 picture keeps its samples in the 16-bit planes; a 4:2:2 one has full-height chroma.
+#[cfg(feature = "h264-decode")]
+#[test]
+fn deep_h264_picture_converts_with_its_bit_depths() {
+    let mut p = h264_picture(8);
+    (p.y, p.u, p.v) = (Vec::new(), Vec::new(), Vec::new());
+    (p.y16, p.u16, p.v16) = (vec![1023; 8], vec![512; 4], vec![512; 4]);
+    (p.bit_depth, p.bit_depth_chroma, p.chroma422, p.chroma_height) = (10, 9, true, 2);
+    let f = VideoFrame::try_from(p).unwrap();
+    assert_eq!((f.subsampling(), f.bit_depth(), f.planes()[1].bit_depth()), (Subsampling::S422, 10, 9));
+    assert!(matches!(f.planes()[0].samples(), Samples::U16(v) if v[0] == 1023));
 }
 
 /// The decoder's pictures have public fields; one whose buffer does not fit its size is an error,
